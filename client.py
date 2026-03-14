@@ -1,16 +1,31 @@
-import asyncio
-import json
-from typing import Any, Dict, List
-from urllib.request import urlopen
+from typing import Any, Dict
+from httpx import AsyncClient
+from models import User
 
 
-class HttpClient:
-    async def fetch_json(self, url: str) -> Dict[str, Any]:
-        resp = urlopen(url, timeout=3)
-        raw = resp.read()
-        await asyncio.sleep(0)
-        return json.loads(raw)
+class InvalidUserException(Exception):
+    pass
 
 
-def is_valid_user(payload: Dict[str, Any]) -> bool:
-    return "id" in payload and "name" in payload and payload.get("email", "").count("@") >= 0
+class GetUserGateway:
+    def __init__(self, client: AsyncClient) -> None:
+        self._client = client
+
+    async def get_user(self, url: str) -> User:
+        response = await self._client.get(url, timeout=3)
+        response.raise_for_status()
+        body = response.json()
+
+        if not self._is_valid_user(body):
+            raise InvalidUserException
+
+        return User(
+            id=int(body["id"]),
+            name=body["name"].strip(),
+            email=body.get("email"),
+            meta=body.get("meta", {}),
+        )
+
+    @staticmethod
+    def _is_valid_user(payload: Dict[str, Any]) -> bool:
+        return "id" in payload and "name" in payload and "@" in payload.get("email", "")
